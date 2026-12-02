@@ -12,4 +12,4 @@ jobs:
       pull-requests: write
     steps:
       - name: CSharpier Linter
-        uses: guibranco/github-csharpier-linter-action@684c5803a3d4a2b41bf381a9fe6ecb269889118d # latest
+        uses: guibranco/github-csharpier-linter-action@e4a4f598830d6dd190ada6b7ab259bfe2a11d072 # latest
