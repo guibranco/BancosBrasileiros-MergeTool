@@ -64,7 +64,7 @@ jobs:
           /p:CoverletOutput='../Results/'
 
       - name: Generate coverage report
-        uses: danielpalme/ReportGenerator-GitHub-Action@70c37c4d588cff5bf9cf190830c6f01dfcfb884b # 5
+        uses: danielpalme/ReportGenerator-GitHub-Action@bda4c92e3cde8c572c3ab830ed5caf08ed157460 # 5
         with:
           reports: Tests/Results/coverage.cobertura.xml
           targetdir: coverage-report
