@@ -13,5 +13,6 @@
     <PackageReference Include="CrispyWaffle.I18n.PtBr" Version="10.5.16" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageReference Include="PdfPig" Version="0.1.16" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 </Project>

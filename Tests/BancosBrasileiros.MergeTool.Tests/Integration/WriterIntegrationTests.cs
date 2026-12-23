@@ -3,10 +3,15 @@ namespace BancosBrasileiros.MergeTool.Tests.Integration;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using BancosBrasileiros.MergeTool.Dto;
 using BancosBrasileiros.MergeTool.Helpers;
 using FluentAssertions;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using Xunit;
+using YamlDotNet.Core;
+using YamlDotNet.RepresentationModel;
 
 public class WriterIntegrationTests : IDisposable
 {
@@ -122,6 +127,16 @@ public class WriterIntegrationTests : IDisposable
         Writer.SaveBanks(banks);
 
         File.Exists(Path.Combine("result", "bancos.md")).Should().BeTrue();
+    }
+
+    [Fact]
+    public void SaveBanks_ShouldCreateYamlFile()
+    {
+        var banks = BuildSampleBanks();
+
+        Writer.SaveBanks(banks);
+
+        File.Exists(Path.Combine("result", "bancos.yml")).Should().BeTrue();
     }
 
     #endregion
@@ -304,6 +319,94 @@ public class WriterIntegrationTests : IDisposable
 
         var content = File.ReadAllText(Path.Combine("result", "bancos.xml"));
         content.Should().Contain("Banco do Brasil S.A.");
+    }
+
+    #endregion
+
+    #region YAML Content
+
+    [Fact]
+    public void SaveBanks_YamlShouldQuoteStringsAndKeepBooleansPlain()
+    {
+        var banks = BuildSampleBanks();
+        banks[0].Products = ["Capital de Giro", "Consignado"];
+
+        Writer.SaveBanks(banks);
+
+        var content = File.ReadAllText(Path.Combine("result", "bancos.yml"));
+        content.Should().StartWith("- COMPE: \"001\"\n  ISPB: \"00000000\"\n");
+        content.Should().Contain("  Type: \"Banco Múltiplo\"\n");
+        content.Should().Contain("  LegalCheque: true\n");
+        content.Should().Contain("  Products:\n    - \"Capital de Giro\"\n    - \"Consignado\"\n");
+    }
+
+    [Fact]
+    public void SaveBanks_YamlShouldMatchJsonStructureAndValues()
+    {
+        var banks = BuildSampleBanks();
+        banks[0].LongName = "Banco \"d'Ouro\": filial #1 \\ matriz";
+        banks[0].Charge = true;
+        banks[0].Products = ["Capital de Giro", "Consignado"];
+        banks[0].DatePixStarted = "2020-11-03 06:30:00";
+        banks[0].DateRegistered = new DateTimeOffset(2021, 5, 5, 9, 11, 12, TimeSpan.FromHours(-3));
+
+        Writer.SaveBanks(banks);
+
+        var json = JsonConvert.DeserializeObject<JArray>(
+            File.ReadAllText(Path.Combine("result", "bancos.json")),
+            new JsonSerializerSettings { DateParseHandling = DateParseHandling.None }
+        );
+        var yaml = new YamlStream();
+        using var reader = File.OpenText(Path.Combine("result", "bancos.yml"));
+        yaml.Load(reader);
+
+        yaml.Documents.Should().ContainSingle();
+        AssertEquivalent(yaml.Documents[0].RootNode, json);
+    }
+
+    private static void AssertEquivalent(YamlNode actual, JToken expected)
+    {
+        switch (expected)
+        {
+            case JObject obj:
+                var mapping = actual.Should().BeOfType<YamlMappingNode>().Subject;
+                mapping
+                    .Children.Keys.Select(key => key.ToString())
+                    .Should()
+                    .Equal(obj.Properties().Select(property => property.Name));
+                foreach (var property in obj.Properties())
+                {
+                    AssertEquivalent(mapping[property.Name], property.Value);
+                }
+
+                break;
+            case JArray array:
+                var sequence = actual.Should().BeOfType<YamlSequenceNode>().Subject;
+                sequence.Children.Should().HaveCount(array.Count);
+                for (var i = 0; i < array.Count; i++)
+                {
+                    AssertEquivalent(sequence[i], array[i]);
+                }
+
+                break;
+            default:
+                var scalar = actual.Should().BeOfType<YamlScalarNode>().Subject;
+                scalar
+                    .Value.Should()
+                    .Be(
+                        expected.Type == JTokenType.String
+                            ? (string)expected
+                            : expected.ToString(Formatting.None)
+                    );
+                scalar
+                    .Style.Should()
+                    .Be(
+                        expected.Type == JTokenType.String
+                            ? ScalarStyle.DoubleQuoted
+                            : ScalarStyle.Plain
+                    );
+                break;
+        }
     }
 
     #endregion
