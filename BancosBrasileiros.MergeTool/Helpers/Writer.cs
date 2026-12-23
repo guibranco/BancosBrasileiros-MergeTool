@@ -25,6 +25,10 @@ using CrispyWaffle.Extensions;
 using CrispyWaffle.Serialization;
 using Dto;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using YamlDotNet.Core;
+using YamlDotNet.RepresentationModel;
+using YamlDotNet.Serialization;
 
 /// <summary>
 /// Class Writer.
@@ -84,6 +88,7 @@ internal static class Writer
         new Banks { Bank = banks.ToArray() }
             .GetCustomSerializer(SerializerFormat.Xml)
             .Save($"result{Path.DirectorySeparatorChar}bancos.xml");
+        SaveYaml(banks);
     }
 
     /// <summary>
@@ -150,6 +155,52 @@ internal static class Writer
 
         File.WriteAllLines($"result{Path.DirectorySeparatorChar}bancos.sql", lines, Encoding.UTF8);
     }
+
+    /// <summary>
+    /// Saves the YAML, following the same structure as the JSON output.
+    /// </summary>
+    /// <param name="banks">The banks.</param>
+    private static void SaveYaml(IEnumerable<Bank> banks)
+    {
+        var json = JsonConvert.SerializeObject(banks);
+
+        // Dates are kept as strings, exactly as they are written to the JSON file.
+        var token = JsonConvert.DeserializeObject<JToken>(
+            json,
+            new JsonSerializerSettings { DateParseHandling = DateParseHandling.None }
+        );
+
+        var yaml = new SerializerBuilder()
+            .WithIndentedSequences()
+            .WithNewLine("\n")
+            .Build()
+            .Serialize(ToYamlNode(token));
+
+        File.WriteAllText($"result{Path.DirectorySeparatorChar}bancos.yml", yaml);
+    }
+
+    /// <summary>
+    /// Converts a JSON token to the equivalent YAML node.
+    /// </summary>
+    /// <param name="token">The JSON token.</param>
+    /// <returns>The YAML node. Strings are always quoted, so values such as "001" are not read as numbers.</returns>
+    private static YamlNode ToYamlNode(JToken token) =>
+        token switch
+        {
+            JObject obj => new YamlMappingNode(
+                obj.Properties()
+                    .Select(property => new KeyValuePair<YamlNode, YamlNode>(
+                        new YamlScalarNode(property.Name),
+                        ToYamlNode(property.Value)
+                    ))
+            ),
+            JArray array => new YamlSequenceNode(array.Select(ToYamlNode)),
+            JValue { Type: JTokenType.String } value => new YamlScalarNode((string)value)
+            {
+                Style = ScalarStyle.DoubleQuoted,
+            },
+            _ => new YamlScalarNode(token.ToString(Formatting.None)),
+        };
 
     /// <summary>
     /// Gets the get fields json property names.
