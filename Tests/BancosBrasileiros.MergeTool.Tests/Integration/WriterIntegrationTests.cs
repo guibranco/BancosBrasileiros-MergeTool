@@ -10,6 +10,7 @@ using FluentAssertions;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Xunit;
+using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
 
 public class WriterIntegrationTests : IDisposable
@@ -396,6 +397,13 @@ public class WriterIntegrationTests : IDisposable
                         expected.Type == JTokenType.String
                             ? (string)expected
                             : expected.ToString(Formatting.None)
+                    );
+                scalar
+                    .Style.Should()
+                    .Be(
+                        expected.Type == JTokenType.String
+                            ? ScalarStyle.DoubleQuoted
+                            : ScalarStyle.Plain
                     );
                 break;
         }
